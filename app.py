@@ -2,7 +2,7 @@ import streamlit as st
 import matplotlib.pyplot as plt
 from task_1 import *
 from task_1 import plot_signal, save_plot
-import ast, io, contextlib
+import ast, io, contextlib, os
 
 st.title("DSP Lab")
 tabs = st.tabs(["Task 1", "Task 2"])   # adding future tabs
@@ -21,7 +21,7 @@ def load_checkers(source):
             defs.append(n)
         elif (isinstance(n, ast.Expr) and isinstance(n.value, ast.Call)
               and isinstance(n.value.func, ast.Name)):
-            calls.append(n.value)          # his test calls, e.g. MultiplySignalByConst(5, ...)
+            calls.append(n.value)        
     ns = {}
     module = ast.Module(body=defs, type_ignores=[])
     exec(compile(module, "test_script", "exec"), ns)
@@ -50,6 +50,13 @@ def run_all_tests(ns, calls, s1, s2):
         if res is None:
             msgs.append(f"{name}: no matching function in my code")
             continue
+
+        # saving plot of result
+        tag = name + "_" + "_".join(str(a) for a in args)
+        fig = plot_signal(res[0], res[1], tag)
+        save_plot(fig, tag)
+        plt.close(fig)
+
         buf = io.StringIO()
         try:
             with contextlib.redirect_stdout(buf):
@@ -122,6 +129,11 @@ with tabs[0]:
         else:
             ns, calls = load_checkers(test_file.getvalue().decode())
             msgs = run_all_tests(ns, calls, sig1, sig2)
+
+            os.makedirs("output", exist_ok=True)
+            with open("output/test_results.txt", "w") as out:
+                out.write("\n".join(msgs))
+
             for m in msgs:
                 (st.success if "passed" in m else st.error)(m)
             if all("passed" in m for m in msgs):
@@ -129,3 +141,5 @@ with tabs[0]:
 
 with tabs[1]:
     st.write("Task 2 to be implemented...")
+
+# py -m streamlit run app.py
