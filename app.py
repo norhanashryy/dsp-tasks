@@ -3,7 +3,7 @@ import matplotlib.pyplot as plt
 from task_1 import *
 from task_1 import plot_signal, save_plot
 import ast, io, contextlib, os
-
+#bagrab haga
 st.title("DSP Lab")
 tabs = st.tabs(["Task 1", "Task 2"])   # adding future tabs
 
