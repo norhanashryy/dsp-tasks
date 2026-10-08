@@ -2,6 +2,7 @@ import streamlit as st
 import matplotlib.pyplot as plt
 from task_1 import *
 from task_1 import plot_signal, save_plot
+from task_2 import generate_signal, plot_continuous, plot_discrete
 import ast, io, contextlib, os
 #bagrab haga
 st.title("DSP Lab")
@@ -138,8 +139,216 @@ with tabs[0]:
                 (st.success if "passed" in m else st.error)(m)
             if all("passed" in m for m in msgs):
                 st.success("All tests completed successfully")
-
 with tabs[1]:
-    st.write("Task 2 to be implemented...")
+
+    st.header("Signal Generation")
+
+    # ========================================================
+    # SIGNAL GENERATION MENU
+    # ========================================================
+
+    generation_type = st.selectbox(
+        "Signal Generation",
+        [
+            "Sine Wave",
+            "Cosine Wave"
+        ]
+    )
+
+    st.divider()
+
+    # ========================================================
+    # SIGNAL 1 AND SIGNAL 2
+    # ========================================================
+
+    col1, col2 = st.columns(2)
+
+    # ========================================================
+    # SIGNAL 1
+    # ========================================================
+
+    with col1:
+
+        st.subheader("Signal 1")
+
+        amplitude1 = st.number_input(
+            "Amplitude A",
+            value=1.0,
+            key="task2_amp1"
+        )
+
+        frequency1 = st.number_input(
+            "Analog Frequency F (Hz)",
+            min_value=0.1,
+            value=5.0,
+            key="task2_freq1"
+        )
+
+        phase1 = st.number_input(
+            "Phase Shift θ (radians)",
+            value=0.0,
+            key="task2_phase1"
+        )
+
+        sampling1 = st.number_input(
+            "Sampling Frequency Fs (Hz)",
+            min_value=0.1,
+            value=20.0,
+            key="task2_sampling1"
+        )
+
+        representation1 = st.radio(
+            "Representation",
+            ["Continuous", "Discrete"],
+            key="task2_representation1"
+        )
+
+        if st.button(
+            "Generate Signal 1",
+            key="task2_generate1"
+        ):
+
+            if sampling1 < 2 * frequency1:
+
+                st.error(
+                    f"Fs must be at least "
+                    f"{2 * frequency1} Hz "
+                    f"according to the sampling theorem."
+                )
+
+            else:
+
+                signal = generate_signal(
+                    generation_type,
+                    amplitude1,
+                    frequency1,
+                    phase1,
+                    sampling1
+                )
+
+                st.session_state["task2_signal1"] = signal
+
+    # ========================================================
+    # SIGNAL 2
+    # ========================================================
+
+    with col2:
+
+        st.subheader("Signal 2")
+
+        amplitude2 = st.number_input(
+            "Amplitude A",
+            value=1.0,
+            key="task2_amp2"
+        )
+
+        frequency2 = st.number_input(
+            "Analog Frequency F (Hz)",
+            min_value=0.1,
+            value=5.0,
+            key="task2_freq2"
+        )
+
+        phase2 = st.number_input(
+            "Phase Shift θ (radians)",
+            value=0.0,
+            key="task2_phase2"
+        )
+
+        sampling2 = st.number_input(
+            "Sampling Frequency Fs (Hz)",
+            min_value=0.1,
+            value=20.0,
+            key="task2_sampling2"
+        )
+
+        representation2 = st.radio(
+            "Representation",
+            ["Continuous", "Discrete"],
+            key="task2_representation2"
+        )
+
+        if st.button(
+            "Generate Signal 2",
+            key="task2_generate2"
+        ):
+
+            if sampling2 < 2 * frequency2:
+
+                st.error(
+                    f"Fs must be at least "
+                    f"{2 * frequency2} Hz "
+                    f"according to the sampling theorem."
+                )
+
+            else:
+
+                signal = generate_signal(
+                    generation_type,
+                    amplitude2,
+                    frequency2,
+                    phase2,
+                    sampling2
+                )
+
+                st.session_state["task2_signal2"] = signal
+
+    # ========================================================
+    # DISPLAY BOTH SIGNALS
+    # ========================================================
+
+    st.divider()
+
+    st.subheader("Generated Signals")
+
+    signal1 = st.session_state.get("task2_signal1")
+    signal2 = st.session_state.get("task2_signal2")
+
+    if signal1 is not None:
+
+        indices, values, t = signal1
+
+        if representation1 == "Continuous":
+
+            fig = plot_continuous(
+                t,
+                values,
+                f"{generation_type} - Signal 1"
+            )
+
+        else:
+
+            fig = plot_discrete(
+                indices,
+                values,
+                f"{generation_type} - Signal 1"
+            )
+
+        st.pyplot(fig)
+        plt.close(fig)
+
+    if signal2 is not None:
+
+        indices, values, t = signal2
+
+        if representation2 == "Continuous":
+
+            fig = plot_continuous(
+                t,
+                values,
+                f"{generation_type} - Signal 2"
+            )
+
+        else:
+
+            fig = plot_discrete(
+                indices,
+                values,
+                f"{generation_type} - Signal 2"
+            )
+
+        st.pyplot(fig)
+        plt.close(fig)
+
 
 # py -m streamlit run app.py
