@@ -1,12 +1,15 @@
 import streamlit as st
 import matplotlib.pyplot as plt
+import ast, io, contextlib, os, inspect, tempfile
+
 from task_1 import *
 from task_1 import plot_signal, save_plot
 from task_2 import generate_signal, plot_continuous, plot_discrete
-import ast, io, contextlib, os
-#bagrab haga
-st.title("DSP Lab")
-tabs = st.tabs(["Task 1", "Task 2"])   # adding future tabs
+from task_3 import (bits_to_levels, quantize_signal, plot_quantized,
+                    plot_error, write_quantization_output)
+
+st.title("DSP Tasks")
+tabs = st.tabs(["Task 1", "Task 2", "Task 3"])   # adding future tabs
 
 def show(sig, title, name):
     fig = plot_signal(sig[0], sig[1], title)
@@ -350,5 +353,125 @@ with tabs[1]:
         st.pyplot(fig)
         plt.close(fig)
 
+with tabs[2]:
 
-# py -m streamlit run app.py
+    st.header("Signal Quantization")
+
+    # ---------- load the signal ----------
+    q_file = st.file_uploader("Input signal (.txt)", type="txt", key="task3_file")
+    if q_file is not None:
+        st.session_state["task3_signal"] = parse_signal(
+            q_file.getvalue().decode().splitlines()
+        )
+    q_sig = st.session_state.get("task3_signal")
+
+    # ---------- bits or levels ----------
+    mode = st.radio("Quantize by", ["Number of bits", "Number of levels"],
+                    horizontal=True, key="task3_mode")
+    if mode == "Number of bits":
+        bits = st.number_input("Number of bits", min_value=1, value=3,
+                               step=1, key="task3_bits")
+        levels = bits_to_levels(bits)
+        st.caption(f"{int(bits)} bits  ->  {levels} levels")
+    else:
+        levels = int(st.number_input("Number of levels", min_value=2, value=4,
+                                     step=1, key="task3_levels"))
+
+    # ---------- quantize ----------
+    if st.button("Quantize", key="task3_go"):
+        if not q_sig:
+            st.warning("Load a signal first.")
+        else:
+            idx, vals = q_sig
+            try:
+                intervals, encoded, quantized, errors = quantize_signal(vals, levels)
+            except ValueError as e:
+                st.error(str(e))
+            else:
+                st.session_state["task3_result"] = {
+                    "indices": idx, "original": vals, "levels": levels,
+                    "intervals": intervals, "encoded": encoded,
+                    "quantized": quantized, "errors": errors,
+                }
+                # auto-save the plots
+                fig = plot_quantized(idx, vals, quantized, f"Quantized signal ({levels} levels)")
+                save_plot(fig, "quantized_signal")
+                plt.close(fig)
+                fig = plot_error(idx, errors, "Quantization error")
+                save_plot(fig, "quantization_error")
+                plt.close(fig)
+                # auto-save the result files (same layouts as the TA's files)
+                write_quantization_output("output/quantization_encoded_quantized.txt",
+                                          encoded, quantized)
+                write_quantization_output("output/quantization_full.txt",
+                                          encoded, quantized, intervals, errors)
+
+    # ---------- show the result ----------
+    res = st.session_state.get("task3_result")
+    if res is not None:
+        st.subheader(f"Result ({res['levels']} levels)")
+        st.dataframe({
+            "n": res["indices"],
+            "original": res["original"],
+            "interval index": res["intervals"],
+            "encoded": res["encoded"],
+            "quantized": res["quantized"],
+            "error": res["errors"],
+        })
+        fig = plot_quantized(res["indices"], res["original"], res["quantized"],
+                             f"Quantized signal ({res['levels']} levels)")
+        st.pyplot(fig)
+        plt.close(fig)
+        fig = plot_error(res["indices"], res["errors"], "Quantization error")
+        st.pyplot(fig)
+        plt.close(fig)
+
+    # ---------- run the test script ----------
+    st.divider()
+    st.subheader("Run test script")
+    qt_script = st.file_uploader("Test script (.py)", type="py", key="task3_script")
+    qt_expected = st.file_uploader("Expected output file (.txt)", type="txt",
+                                   key="task3_expected")
+
+    qns, checker_names = {}, []
+    if qt_script is not None:
+        try:
+            qns, _ = load_checkers(qt_script.getvalue().decode())
+            checker_names = [n for n, f in qns.items()
+                             if inspect.isfunction(f) and "Quant" in n]
+        except Exception as e:
+            st.error(f"Couldn't read the test script: {e}")
+
+    checker = None
+    if checker_names:
+        checker = st.selectbox("Checker function", checker_names, key="task3_checker")
+
+    if st.button("Run quantization test", key="task3_run"):
+        if res is None:
+            st.warning("Quantize a signal first (use the same bits/levels as the test).")
+        elif qt_script is None or qt_expected is None or checker is None:
+            st.warning("Select the test script and the expected output file first.")
+        else:
+            fn = qns[checker]
+            n_params = len(inspect.signature(fn).parameters)
+            with tempfile.NamedTemporaryFile("wb", suffix=".txt", delete=False) as tmp:
+                tmp.write(qt_expected.getvalue())
+            if n_params == 3:        # (file, encoded, quantized)
+                args = (tmp.name, res["encoded"], res["quantized"])
+            elif n_params == 5:      # (file, intervals, encoded, quantized, error)
+                args = (tmp.name, res["intervals"], res["encoded"],
+                        res["quantized"], res["errors"])
+            else:
+                args = None
+            if args is None:
+                st.error(f"Unknown checker layout: {checker} takes {n_params} arguments.")
+            else:
+                buf = io.StringIO()
+                try:
+                    with contextlib.redirect_stdout(buf):
+                        fn(*args)
+                except Exception as e:
+                    buf.write(f"{checker} error: {e}")
+                msg = buf.getvalue().strip() or f"{checker}: no output"
+                (st.success if "passed" in msg else st.error)(msg)
+            os.remove(tmp.name)
