@@ -479,179 +479,100 @@ with tabs[2]:
 
 
 with tabs[3]:
+    st.header("Task 5: Moving Average, Sharpening, Convolution")
+    t5_script = st.file_uploader("TA checker script (.py) - optional", type="py",
+                                 key="task5_script")
+    t5_ns, t5_names = {}, []
+    if t5_script is not None:
+        try:
+            t5_ns, _ = load_checkers(t5_script.getvalue().decode())
+            t5_names = [n for n, f in t5_ns.items()
+                        if inspect.isfunction(f) and len(inspect.signature(f).parameters) == 3]
+        except Exception as e:
+            st.error(f"Couldn't read the checker script: {e}")
+    t5_checker = st.selectbox("Checker function", t5_names, key="task5_checker") if t5_names else None
 
-    st.header("Task 5 - Moving Average, Derivatives & Convolution")
+    def t5_read(f):
+        return parse_signal(f.getvalue().decode().splitlines())
 
-    # ========================================================
-    # 1. MOVING AVERAGE
-    # ========================================================
+    def t5_output(res, title, name, expected_file):
+        indices, values = res
+        show(res, title, name)                              
+        write_signal(f"output/{name}.txt", indices, values)     
+        if expected_file is not None:
+            ok, msg = compare_with_expected(indices, values, t5_read(expected_file))
+            (st.success if ok else st.error)(msg)
+            if t5_checker:                                  
+                with tempfile.NamedTemporaryFile("wb", suffix=".txt", delete=False) as tmp:
+                    tmp.write(expected_file.getvalue())
+                buf = io.StringIO()
+                try:
+                    with contextlib.redirect_stdout(buf):
+                        t5_ns[t5_checker](tmp.name, indices, values)
+                except Exception as e:
+                    buf.write(f"{t5_checker} error: {e}")
+                os.remove(tmp.name)
+                m = buf.getvalue().strip() or f"{t5_checker}: no output"
+                (st.success if "passed" in m else st.error)(m)
 
-    st.subheader("1. Moving Average")
+    st.divider()
+    st.subheader("1) Moving average")
+    ma_file = st.file_uploader("Input signal (.txt)", type="txt", key="task5_ma_file")
+    window = st.number_input("Window size", min_value=1, value=3, step=1, key="task5_window")
+    ma_exp = st.file_uploader("Expected output (optional)", type="txt", key="task5_ma_exp")
 
-    ma_file = st.file_uploader(
-        "Upload Moving Average Input",
-        type="txt",
-        key="task5_ma_input"
-    )
-
-    window_size = st.selectbox(
-        "Window Size",
-        [3, 5],
-        key="task5_ma_window"
-    )
-
-    if st.button("Calculate Moving Average", key="task5_ma_button"):
-
+    if st.button("Compute moving average", key="task5_ma_go"):
         if ma_file is None:
-            st.warning("Upload MovingAvg_input.txt first.")
-
+            st.warning("Load a signal first.")
         else:
             try:
-                signal = parse_signal(
-                    ma_file.getvalue().decode().splitlines()
-                )
-
-                indices, values = signal
-
-                result = moving_average(values, window_size)
-
-                result_indices = indices[:len(result)]
-
-                show(
-                    (result_indices, result),
-                    f"Moving Average (Window = {window_size})",
-                    f"moving_average_{window_size}"
-                )
-
-                st.success(
-                    f"Moving average calculated: {len(result)} samples."
-                )
-
-            except Exception as e:
-                st.error(f"Error: {e}")
+                res = moving_average_signal(t5_read(ma_file), int(window))
+            except ValueError as e:
+                st.error(str(e))
+            else:
+                t5_output(res, f"Moving average (W={int(window)})",
+                          f"moving_average_w{int(window)}", ma_exp)
 
     st.divider()
+    st.subheader("2) Sharpening (derivatives)")
+    dv_file = st.file_uploader("Input signal (.txt)", type="txt", key="task5_dv_file")
+    dcol1, dcol2 = st.columns(2)
+    with dcol1:
+        d1_exp = st.file_uploader("Expected 1st derivative (optional)", type="txt",
+                                  key="task5_d1_exp")
+        go_d1 = st.button("First derivative", key="task5_d1_go")
+    with dcol2:
+        d2_exp = st.file_uploader("Expected 2nd derivative (optional)", type="txt",
+                                  key="task5_d2_exp")
+        go_d2 = st.button("Second derivative", key="task5_d2_go")
 
-    # ========================================================
-    # 2. FIRST AND SECOND DERIVATIVES
-    # ========================================================
-
-    st.subheader("2. First and Second Derivatives")
-
-    derivative_file = st.file_uploader(
-        "Upload Derivative Input",
-        type="txt",
-        key="task5_derivative_input"
-    )
-
-    if st.button("Calculate Derivatives", key="task5_derivative_button"):
-
-        if derivative_file is None:
-            st.warning("Upload Derivative_input.txt first.")
-
+    if go_d1 or go_d2:
+        if dv_file is None:
+            st.warning("Load a signal first.")
         else:
             try:
-                signal = parse_signal(
-                    derivative_file.getvalue().decode().splitlines()
-                )
-
-                indices, values = signal
-
-                # First derivative
-                first = first_derivative(values)
-                first_indices = indices[1:]
-
-                st.write("First Derivative")
-
-                show(
-                    (first_indices, first),
-                    "First Derivative",
-                    "first_derivative"
-                )
-
-                st.success(
-                    f"First derivative: {len(first)} samples."
-                )
-
-                # Second derivative
-                second = second_derivative(values)
-                second_indices = indices[1:-1]
-
-                st.write("Second Derivative")
-
-                show(
-                    (second_indices, second),
-                    "Second Derivative",
-                    "second_derivative"
-                )
-
-                st.success(
-                    f"Second derivative: {len(second)} samples."
-                )
-
-            except Exception as e:
-                st.error(f"Error: {e}")
+                if go_d1:
+                    t5_output(first_derivative_signal(t5_read(dv_file)),
+                              "First derivative", "first_derivative", d1_exp)
+                else:
+                    t5_output(second_derivative_signal(t5_read(dv_file)),
+                              "Second derivative", "second_derivative", d2_exp)
+            except ValueError as e:
+                st.error(str(e))
 
     st.divider()
+    st.subheader("3) Convolution")
+    cv1, cv2 = st.columns(2)
+    with cv1:
+        conv_f1 = st.file_uploader("Signal 1 (.txt)", type="txt", key="task5_conv1")
+    with cv2:
+        conv_f2 = st.file_uploader("Signal 2 (.txt)", type="txt", key="task5_conv2")
+    conv_exp = st.file_uploader("Expected output (optional)", type="txt", key="task5_conv_exp")
 
-    # ========================================================
-    # 3. CONVOLUTION
-    # ========================================================
-
-    st.subheader("3. Convolution")
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-        conv_file1 = st.file_uploader(
-            "Upload Signal 1",
-            type="txt",
-            key="task5_conv_signal1"
-        )
-
-    with col2:
-        conv_file2 = st.file_uploader(
-            "Upload Signal 2",
-            type="txt",
-            key="task5_conv_signal2"
-        )
-
-    if st.button("Calculate Convolution", key="task5_conv_button"):
-
-        if conv_file1 is None or conv_file2 is None:
-            st.warning("Upload both convolution signals first.")
-
+    if st.button("Convolve", key="task5_conv_go"):
+        if conv_f1 is None or conv_f2 is None:
+            st.warning("Load both signals first.")
         else:
-            try:
-                signal1 = parse_signal(
-                    conv_file1.getvalue().decode().splitlines()
-                )
-
-                signal2 = parse_signal(
-                    conv_file2.getvalue().decode().splitlines()
-                )
-
-                indices1, values1 = signal1
-                indices2, values2 = signal2
-
-                result = convolve(values1, values2)
-
-                start_index = indices1[0] + indices2[0]
-
-                result_indices = [
-                    start_index + i
-                    for i in range(len(result))
-                ]
-
-                show(
-                    (result_indices, result),
-                    "Convolution",
-                    "convolution"
-                )
-
-                st.success(
-                    f"Convolution calculated: {len(result)} samples."
-                )
-
-            except Exception as e:
-                st.error(f"Error: {e}")
+            res = convolve_signals(t5_read(conv_f1), t5_read(conv_f2))
+            t5_output(res, "Convolution result", "convolution_result", conv_exp)
+            
