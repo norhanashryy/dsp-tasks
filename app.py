@@ -7,9 +7,10 @@ from task_1 import plot_signal, save_plot
 from task_2 import generate_signal, plot_continuous, plot_discrete
 from task_3 import (bits_to_levels, quantize_signal, plot_quantized,
                     plot_error, write_quantization_output)
+from task_5 import *
 
 st.title("DSP Tasks")
-tabs = st.tabs(["Task 1", "Task 2", "Task 3"])   # adding future tabs
+tabs = st.tabs(["Task 1", "Task 2", "Task 3", "Task 5"]) 
 
 def show(sig, title, name):
     fig = plot_signal(sig[0], sig[1], title)
@@ -475,3 +476,182 @@ with tabs[2]:
                 msg = buf.getvalue().strip() or f"{checker}: no output"
                 (st.success if "passed" in msg else st.error)(msg)
             os.remove(tmp.name)
+
+
+with tabs[3]:
+
+    st.header("Task 5 - Moving Average, Derivatives & Convolution")
+
+    # ========================================================
+    # 1. MOVING AVERAGE
+    # ========================================================
+
+    st.subheader("1. Moving Average")
+
+    ma_file = st.file_uploader(
+        "Upload Moving Average Input",
+        type="txt",
+        key="task5_ma_input"
+    )
+
+    window_size = st.selectbox(
+        "Window Size",
+        [3, 5],
+        key="task5_ma_window"
+    )
+
+    if st.button("Calculate Moving Average", key="task5_ma_button"):
+
+        if ma_file is None:
+            st.warning("Upload MovingAvg_input.txt first.")
+
+        else:
+            try:
+                signal = parse_signal(
+                    ma_file.getvalue().decode().splitlines()
+                )
+
+                indices, values = signal
+
+                result = moving_average(values, window_size)
+
+                result_indices = indices[:len(result)]
+
+                show(
+                    (result_indices, result),
+                    f"Moving Average (Window = {window_size})",
+                    f"moving_average_{window_size}"
+                )
+
+                st.success(
+                    f"Moving average calculated: {len(result)} samples."
+                )
+
+            except Exception as e:
+                st.error(f"Error: {e}")
+
+    st.divider()
+
+    # ========================================================
+    # 2. FIRST AND SECOND DERIVATIVES
+    # ========================================================
+
+    st.subheader("2. First and Second Derivatives")
+
+    derivative_file = st.file_uploader(
+        "Upload Derivative Input",
+        type="txt",
+        key="task5_derivative_input"
+    )
+
+    if st.button("Calculate Derivatives", key="task5_derivative_button"):
+
+        if derivative_file is None:
+            st.warning("Upload Derivative_input.txt first.")
+
+        else:
+            try:
+                signal = parse_signal(
+                    derivative_file.getvalue().decode().splitlines()
+                )
+
+                indices, values = signal
+
+                # First derivative
+                first = first_derivative(values)
+                first_indices = indices[1:]
+
+                st.write("First Derivative")
+
+                show(
+                    (first_indices, first),
+                    "First Derivative",
+                    "first_derivative"
+                )
+
+                st.success(
+                    f"First derivative: {len(first)} samples."
+                )
+
+                # Second derivative
+                second = second_derivative(values)
+                second_indices = indices[1:-1]
+
+                st.write("Second Derivative")
+
+                show(
+                    (second_indices, second),
+                    "Second Derivative",
+                    "second_derivative"
+                )
+
+                st.success(
+                    f"Second derivative: {len(second)} samples."
+                )
+
+            except Exception as e:
+                st.error(f"Error: {e}")
+
+    st.divider()
+
+    # ========================================================
+    # 3. CONVOLUTION
+    # ========================================================
+
+    st.subheader("3. Convolution")
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        conv_file1 = st.file_uploader(
+            "Upload Signal 1",
+            type="txt",
+            key="task5_conv_signal1"
+        )
+
+    with col2:
+        conv_file2 = st.file_uploader(
+            "Upload Signal 2",
+            type="txt",
+            key="task5_conv_signal2"
+        )
+
+    if st.button("Calculate Convolution", key="task5_conv_button"):
+
+        if conv_file1 is None or conv_file2 is None:
+            st.warning("Upload both convolution signals first.")
+
+        else:
+            try:
+                signal1 = parse_signal(
+                    conv_file1.getvalue().decode().splitlines()
+                )
+
+                signal2 = parse_signal(
+                    conv_file2.getvalue().decode().splitlines()
+                )
+
+                indices1, values1 = signal1
+                indices2, values2 = signal2
+
+                result = convolve(values1, values2)
+
+                start_index = indices1[0] + indices2[0]
+
+                result_indices = [
+                    start_index + i
+                    for i in range(len(result))
+                ]
+
+                show(
+                    (result_indices, result),
+                    "Convolution",
+                    "convolution"
+                )
+
+                st.success(
+                    f"Convolution calculated: {len(result)} samples."
+                )
+
+            except Exception as e:
+                st.error(f"Error: {e}")
