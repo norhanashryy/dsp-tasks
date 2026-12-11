@@ -5,9 +5,9 @@ import os
 def moving_average(x, window_size):       
     moving_avg = []
 
-    for i in range(len(x) - window_size + 1):
+    for i in range(len(x) - window_size + 1): # O(N-W+1)
         s= 0                                                        # (sum)
-        for j in range(window_size):
+        for j in range(window_size): #O(W)    
             s = s + x[i + j]
         avg = s / window_size
         moving_avg.append(avg)
@@ -18,7 +18,7 @@ def moving_average(x, window_size):
 def first_derivative(x):         
     first_deriv = []
 
-    for i in range(1, len(x)):
+    for i in range(1, len(x)):  #O(N)
         deriv = x[i] - x[i - 1]
         first_deriv.append(deriv) 
 
@@ -26,7 +26,7 @@ def first_derivative(x):
 
 
 # rate of change
-def second_derivative(x):        
+def second_derivative(x):         #O(N) 
     second_deriv = []
 
     for i in range(1, len(x) - 1):
@@ -44,6 +44,40 @@ def convolve(x, h):
         for j in range(len(h)):      
             convolved[i + j] = convolved[i + j] + (x[i] * h[j])           
     return convolved
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 # wrappers for GUI
 def moving_average_signal(sig, window_size):

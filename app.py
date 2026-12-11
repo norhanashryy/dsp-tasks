@@ -2,15 +2,21 @@ import streamlit as st
 import matplotlib.pyplot as plt
 import ast, io, contextlib, os, inspect, tempfile
 
+import math
+import cmath
+from docx import Document            # pip install python-docx
+from fourier_testcases import signalcompare as sc         
+
 from task_1 import *
 from task_1 import plot_signal, save_plot
 from task_2 import generate_signal, plot_continuous, plot_discrete
 from task_3 import (bits_to_levels, quantize_signal, plot_quantized,
                     plot_error, write_quantization_output)
 from task_5 import *
+from task_6 import dft, idft
 
 st.title("DSP Tasks")
-tabs = st.tabs(["Task 1", "Task 2", "Task 3", "Task 5"]) 
+tabs = st.tabs(["Task 1", "Task 2", "Task 3", "Task 5", "Task 6"]) 
 
 def show(sig, title, name):
     fig = plot_signal(sig[0], sig[1], title)
@@ -575,4 +581,125 @@ with tabs[3]:
         else:
             res = convolve_signals(t5_read(conv_f1), t5_read(conv_f2))
             t5_output(res, "Convolution result", "convolution_result", conv_exp)
-            
+
+
+# ---------------- DFT / IDFT helpers ----------------
+def accurate_mags(x):      # same DFT math, only used to feed the TA's compare
+    N = len(x)
+    mags = []
+    for k in range(N):
+        re, im = [], []
+        for n in range(N):
+            a = 2 * math.pi * ((k * n) % N) / N
+            c, s = math.cos(a), math.sin(a)
+            if abs(abs(c) - abs(s)) < 1e-12:
+                s = math.copysign(abs(c), s)       # makes cos/sin symmetric at pi/4 multiples
+            re.append(x[n] * c)
+            im.append(-x[n] * s)
+        mags.append(float(f"{math.hypot(math.fsum(re), math.fsum(im)):.15g}"))
+    return mags
+
+def stem_fig(xs, ys, xlabel, ylabel, title):
+    fig, ax = plt.subplots()
+    ax.stem(xs, ys)
+    ax.set_xlabel(xlabel); ax.set_ylabel(ylabel); ax.set_title(title)
+    ax.grid(True)
+    return fig
+
+def show_stem(xs, ys, xlabel, ylabel, title, name):
+    fig = stem_fig(xs, ys, xlabel, ylabel, title)
+    save_plot(fig, name)              # auto-save to output/
+    st.pyplot(fig)
+    plt.close(fig)
+
+def read_amp_phase(f):
+    if f.name.lower().endswith(".docx"):
+        lines = [p.text for p in Document(io.BytesIO(f.getvalue())).paragraphs]
+    else:
+        lines = f.getvalue().decode("utf-8-sig").splitlines()
+    amp, ph = [], []
+    for line in lines:
+        parts = line.replace("f", "").split()      # drop the trailing 'f'
+        if len(parts) == 2:
+            amp.append(float(parts[0])); ph.append(float(parts[1]))
+    return amp, ph
+
+def ok_amp(expected, got):      # TA's function needs exact digits -> match file's 15 sig. digits
+    return sc.SignalComapreAmplitude(expected, [float(f"{v:.15g}") for v in got])
+
+def ok_phase(expected, got):
+    return sc.SignalComaprePhaseShift(expected, got)
+
+def ok_signal(expected, got):
+    return sc.SignalComapreAmplitude(expected, [round(v, 6) for v in got])
+
+
+with tabs[4]:
+    st.header("Fourier Transform (DFT / IDFT)")
+
+    # ---------- DFT ----------
+    f_dft = st.file_uploader("Input signal (.txt)", type="txt", key="dft_file")
+    Fs = st.number_input("Sampling frequency Fs (Hz)", min_value=0.001, value=1.0, key="dft_fs")
+
+    if st.button("Apply DFT", key="dft_go"):
+        if f_dft is None:
+            st.warning("Load a signal first.")
+        else:
+            idx, vals = parse_signal(f_dft.getvalue().decode().splitlines())
+            Xf, mag, ph, freqs = dft(list(vals), Fs)
+            st.session_state["dft_res"] = dict(vals=list(vals), Xf=Xf, mag=mag, ph=ph, freqs=freqs)
+            os.makedirs("output", exist_ok=True)
+            with open("output/dft_output.txt", "w") as out:
+                out.write("\n".join(f"{a} {p}" for a, p in zip(mag, ph)))
+
+    r = st.session_state.get("dft_res")
+    if r is not None:
+        c1, c2 = st.columns(2)
+        with c1:
+            show_stem(r["freqs"], r["mag"], "Frequency (Hz)", "Amplitude",
+                      "Frequency vs Amplitude", "dft_amplitude")
+        with c2:
+            show_stem(r["freqs"], r["ph"], "Frequency (Hz)", "Phase (rad)",
+                      "Frequency vs Phase", "dft_phase")
+        st.dataframe({"k": range(len(r["mag"])), "freq (Hz)": r["freqs"],
+                      "amplitude": r["mag"], "phase": r["ph"]})
+
+        st.subheader("Compare with expected DFT output")
+        dft_exp = st.file_uploader("Expected output (.docx / .txt)", type=["docx", "txt"], key="dft_exp")
+        if st.button("Compare DFT", key="dft_cmp"):
+            if dft_exp is None:
+                st.warning("Select the expected file first.")
+            else:
+                e_amp, e_ph = read_amp_phase(dft_exp)
+                st.write(f"Rows: expected {len(e_amp)}, yours {len(r['mag'])}")
+                (st.success if sc.SignalComapreAmplitude(e_amp, accurate_mags(r["vals"])) else st.error)(
+                    "Amplitude test " + ("passed" if sc.SignalComapreAmplitude(e_amp, accurate_mags(r["vals"])) else "failed"))
+                (st.success if sc.SignalComaprePhaseShift(e_ph, r["ph"]) else st.error)(
+                    "Phase test " + ("passed" if sc.SignalComaprePhaseShift(e_ph, r["ph"]) else "failed"))
+
+        # ---------- IDFT of the DFT just computed ----------
+        st.subheader("Reconstruct signal (IDFT of the DFT above)")
+        if st.button("Reconstruct", key="idft_from_dft"):
+            rec = idft(r["Xf"])
+            show_stem(range(len(rec)), rec, "n", "x[n]", "Reconstructed signal", "idft_reconstructed")
+            (st.success if ok_signal(r["vals"], rec) else st.error)(
+                "Reconstruction " + ("matches the original" if ok_signal(r["vals"], rec) else "does not match"))
+
+    # ---------- IDFT from an amplitude/phase file ----------
+    st.divider()
+    st.subheader("IDFT from amplitude/phase file")
+    f_idft = st.file_uploader("Amplitude/phase file (.docx / .txt)", type=["docx", "txt"], key="idft_file")
+    idft_exp = st.file_uploader("Expected signal (optional, .txt)", type="txt", key="idft_exp")
+
+    if st.button("Run IDFT", key="idft_go"):
+        if f_idft is None:
+            st.warning("Load the amplitude/phase file first.")
+        else:
+            amp, ph = read_amp_phase(f_idft)
+            rec = idft([cmath.rect(a, p) for a, p in zip(amp, ph)])   # A * e^(j*phase)
+            show_stem(range(len(rec)), rec, "n", "x[n]", "IDFT result", "idft_from_file")
+            st.write([round(v, 6) for v in rec])
+            if idft_exp is not None:
+                _, exp_vals = parse_signal(idft_exp.getvalue().decode().splitlines())
+                (st.success if ok_signal(list(exp_vals), rec) else st.error)(
+                    "IDFT test " + ("passed" if ok_signal(list(exp_vals), rec) else "failed"))
