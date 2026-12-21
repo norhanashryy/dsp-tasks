@@ -28,7 +28,7 @@ def dft(x, Fs):
         Xf.append(summm)
         magnitude.append(abs(summm))
         phases.append(math.atan2(summm.imag, summm.real))  # get imaginary and real part of complex number to get phase
-                                                       #where atan2(b, a) = angle of complex number
+                                                           #where atan2(b, a) = angle of complex number
         freq = (k *Fs)/N
         freqs.append(freq)
 

@@ -14,9 +14,11 @@ from task_3 import (bits_to_levels, quantize_signal, plot_quantized,
                     plot_error, write_quantization_output)
 from task_5 import *
 from task_6 import dft, idft
+import task_7 as t7
+import task_8 as t8
 
 st.title("DSP Tasks")
-tabs = st.tabs(["Task 1", "Task 2", "Task 3", "Task 5", "Task 6"]) 
+tabs = st.tabs(["Task 1", "Task 2", "Task 3", "Task 5", "Task 6", "Task 7", "Task 8"]) 
 
 def show(sig, title, name):
     fig = plot_signal(sig[0], sig[1], title)
@@ -703,3 +705,149 @@ with tabs[4]:
                 _, exp_vals = parse_signal(idft_exp.getvalue().decode().splitlines())
                 (st.success if ok_signal(list(exp_vals), rec) else st.error)(
                     "IDFT test " + ("passed" if ok_signal(list(exp_vals), rec) else "failed"))
+
+# ---------------- Task 7: Correlation ----------------
+def t7_read(f):
+    return t7.read_signal_from_lines(f.getvalue().decode("utf-8-sig").splitlines())
+
+def t7_report(msg):
+    (st.success if "passed" in msg else st.error)(msg)
+
+with tabs[5]:
+    st.header("Task 7: Correlation")
+
+    # ---------- 1) Direct correlation ----------
+    st.subheader("1) Direct correlation")
+    a1, a2 = st.columns(2)
+    with a1:
+        corr_f1 = st.file_uploader("Signal 1 (.txt)", type="txt", key="t7_corr_f1")
+    with a2:
+        corr_f2 = st.file_uploader("Signal 2 (.txt)", type="txt", key="t7_corr_f2")
+    corr_exp = st.file_uploader("Expected output (optional, .txt)", type="txt", key="t7_corr_exp")
+
+    if st.button("Correlate", key="t7_corr_go"):
+        if corr_f1 is None or corr_f2 is None:
+            st.warning("Load both signals first.")
+        else:
+            s1, s2 = t7_read(corr_f1), t7_read(corr_f2)
+            if len(s1) != len(s2):
+                st.error("Both signals must have the same length.")
+            else:
+                r = t7.correlate(s1, s2)
+                lags = list(range(len(r)))
+                os.makedirs("output", exist_ok=True)
+                write_signal("output/correlation_result.txt", lags, r)       # save result
+                show_stem(lags, r, "Lag", "Normalized correlation",
+                          "Cross-correlation", "correlation_result")
+                st.dataframe({"lag": lags, "correlation": r})
+                if corr_exp is not None:
+                    t7_report(t7.compare_bytes(corr_exp.getvalue(), lags, r))
+
+    # ---------- 2) Time delay ----------
+    st.divider()
+    st.subheader("2) Time delay")
+    b1, b2 = st.columns(2)
+    with b1:
+        td_f1 = st.file_uploader("Signal 1 (.txt)", type="txt", key="t7_td_f1")
+    with b2:
+        td_f2 = st.file_uploader("Signal 2 (.txt)", type="txt", key="t7_td_f2")
+    td_fs = st.number_input("Sampling frequency Fs (Hz)", min_value=0.001, value=100.0, key="t7_td_fs")
+
+    if st.button("Compute time delay", key="t7_td_go"):
+        if td_f1 is None or td_f2 is None:
+            st.warning("Load both signals first.")
+        else:
+            s1, s2 = t7_read(td_f1), t7_read(td_f2)
+            if len(s1) != len(s2):
+                st.error("Both signals must have the same length.")
+            else:
+                delay = t7.time_delay(s1, s2, td_fs)
+                lag = round(delay * td_fs)
+                st.success(f"Max correlation at lag {lag} samples  ->  time delay = "
+                           f"{lag}/{td_fs:g} = {delay} seconds")
+                r = t7.correlate(s1, s2)
+                show_stem(list(range(len(r))), r, "Lag", "Normalized correlation",
+                          "Correlation (for time delay)", "time_delay_correlation")
+
+    # ---------- 3) Classification ----------
+    st.divider()
+    st.subheader("3) Classification (template matching)")
+    cl1 = st.file_uploader("Class 1 files (down movement) - select all 5", type="txt",
+                           accept_multiple_files=True, key="t7_class1")
+    cl2 = st.file_uploader("Class 2 files (up movement) - select all 5", type="txt",
+                           accept_multiple_files=True, key="t7_class2")
+    cl_test = st.file_uploader("Test signal (.txt)", type="txt", key="t7_test")
+
+    if st.button("Classify", key="t7_cls_go"):
+        if not cl1 or not cl2 or cl_test is None:
+            st.warning("Load Class 1 files, Class 2 files and the test signal first.")
+        else:
+            class1 = [t7_read(f) for f in cl1]
+            class2 = [t7_read(f) for f in cl2]
+            test = t7_read(cl_test)
+            if len({len(s) for s in class1 + class2 + [test]}) != 1:
+                st.error("All signals (templates and test) must have the same length.")
+            else:
+                avg1 = t7.class_average(test, class1)
+                avg2 = t7.class_average(test, class2)
+                m1, m2 = st.columns(2)
+                m1.metric("Class 1 (down) average max-correlation", f"{avg1:.6f}")
+                m2.metric("Class 2 (up) average max-correlation", f"{avg2:.6f}")
+                if avg1 > avg2:
+                    st.success("Result: Class 1 (down movement)")
+                else:
+                    st.success("Result: Class 2 (up movement)")
+
+
+# ----------------  FIR filtering ----------------
+with tabs[6]:
+    st.header("Task 8: FIR Filtering")
+
+    ftype = st.selectbox("Filter type", ["Low pass", "High pass", "Band pass", "Band stop"],
+                         key="t8_type")
+    fs = st.number_input("Sampling frequency (Hz)", min_value=1.0, value=8000.0, key="t8_fs")
+    att = st.number_input("Stopband attenuation δs (dB)", min_value=1.0, max_value=74.0,
+                          value=50.0, key="t8_att")
+    tb = st.number_input("Transition band (Hz)", min_value=0.001, value=500.0, key="t8_tb")
+
+    fc = f1 = f2 = 0.0
+    if ftype in ("Low pass", "High pass"):
+        fc = st.number_input("Cutoff frequency (Hz)", value=1500.0, key="t8_fc")
+    else:
+        f1 = st.number_input("f1 (Hz)", value=150.0, key="t8_f1")
+        f2 = st.number_input("f2 (Hz)", value=250.0, key="t8_f2")
+
+    x_file = st.file_uploader("Signal to filter (.txt) - leave empty to get coefficients only",
+                              type="txt", key="t8_x")
+    h_exp = st.file_uploader("Expected coefficients (optional)", type="txt", key="t8_h_exp")
+    y_exp = st.file_uploader("Expected filtered signal (optional)", type="txt", key="t8_y_exp")
+
+    def t8_check(expected, sig, label):
+        msg = t7.compare_bytes(expected.getvalue(), sig[0], sig[1])
+        msg = msg.replace("Shift_Fold_Signal", "FIR").replace("Correlation", "FIR")
+        (st.success if "passed" in msg else st.error)(f"{label}: {msg}")
+
+    if st.button("Design / filter", key="t8_go"):
+        try:
+            h = t8.design(ftype, fs, att, tb, fc, f1, f2)
+        except ValueError as e:
+            st.error(str(e))
+        else:
+            os.makedirs("output", exist_ok=True)
+            t8.save_coefficients(h, "output/fir_coefficients.txt")
+            st.write(f"Window: **{t8.choose_window(att)}**, N = **{len(h[0])}** "
+                     "(saved to output/fir_coefficients.txt)")
+            show(h, "Filter coefficients h(n)", "fir_coefficients")
+            if h_exp is not None:
+                t8_check(h_exp, h, "Coefficients")
+
+            if x_file is not None:
+                x = parse_signal(x_file.getvalue().decode().splitlines())
+                results = [("Direct (convolution)", "fir_direct", t8.filter_direct(x, h)),
+                           ("Fast (DFT / IDFT)", "fir_fast", t8.filter_fast(x, h, fs))]
+                for label, name, y in results:
+                    st.subheader(label)
+                    show(y, label, name)
+                    write_signal(f"output/{name}.txt", y[0], y[1])
+                    if y_exp is not None:
+                        t8_check(y_exp, y, label)

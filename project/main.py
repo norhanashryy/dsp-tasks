@@ -89,8 +89,8 @@ def calculate_window(window, n, length):
 
     elif window == "blackman":
         return (0.42
-                + 0.5 * math.cos(2 * math.pi * n / length)
-                + 0.08 * math.cos(4 * math.pi * n / length))
+                + 0.5 * math.cos(2 * math.pi * n / (length -1))
+                + 0.08 * math.cos(4 * math.pi * n /  (length -1)))
 
 
 # Main reusable FIR filter design function
@@ -169,15 +169,9 @@ def print_coefficients(coefficients):
         print(n, value)
 
 
-# Example: Low Pass Filter
-coefficients = design_fir_filter(
-    filter_type="low pass",
-    fs=8000,
-    attenuation=50,
-    fc=1500,
-    transition_band=500
-)
-
-print_coefficients(coefficients)
-
-save_coefficients(coefficients, "LPFCoefficients.txt")
+if __name__ == "__main__":
+    coefficients = design_fir_filter(
+        filter_type="low pass", fs=8000, attenuation=50,
+        fc=1500, transition_band=500)
+    print_coefficients(coefficients)
+    save_coefficients(coefficients, "LPFCoefficients.txt")

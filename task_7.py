@@ -1,24 +1,9 @@
 import math
-import tkinter as tk
-from tkinter import filedialog, messagebox, simpledialog
-import matplotlib.pyplot as plt
+import os
+import io
+import tempfile
+import contextlib
 
-
-# Read the samples of a signal file
-def read_signal(file_name):
-    pairs = []    # lines like: index value
-    singles = []  # lines with only one number (or a long row of numbers)
-    with open(file_name, "r") as f:
-        for line in f:
-            parts = line.replace(",", " ").split()
-            if len(parts) == 2:
-                pairs.append(float(parts[1]))
-            else:
-                for p in parts:
-                    singles.append(float(p))
-    if len(pairs) > 0:
-        return pairs
-    return singles
 
 
 # Normalized cross-correlation (periodic)
@@ -47,7 +32,7 @@ def correlate(signal1, signal2):
     for j in range(N):
         total = 0
         for n in range(N):
-            #assuming its periodic becaus eit matches the input output   
+            #assuming its periodic becaus eit matches the input output
             total = total + x1[n] * x2[(n + j) % N]  # % N wraps around periodic
         result.append((total / N) / norm)
     return result
@@ -111,81 +96,58 @@ def Compare_Signals(file_name, Your_indices, Your_samples):
     print("Correlation Test case passed successfully")
 
 
-# ---------- Buttons ----------
-
-def run_correlation():
-    file1 = filedialog.askopenfilename(title="Select signal 1")
-    file2 = filedialog.askopenfilename(title="Select signal 2")
-    if not file1 or not file2:
-        return
-    r = correlate(read_signal(file1), read_signal(file2))
-    indices = list(range(len(r)))
-
-    expected = filedialog.askopenfilename(title="Select expected output (or Cancel)")
-    if expected:
-        Compare_Signals(expected, indices, r)  # result is printed in the console
-
-    plt.figure()
-    plt.stem(indices, r)
-    plt.title("Correlation")
-    plt.xlabel("Lag")
-    plt.show()
 
 
-def run_time_delay():
-    file1 = filedialog.askopenfilename(title="Select signal 1")
-    file2 = filedialog.askopenfilename(title="Select signal 2")
-    if not file1 or not file2:
-        return
-    Fs = simpledialog.askfloat("Input", "Enter Fs:")
-    if not Fs:
-        return
-    delay = time_delay(read_signal(file1), read_signal(file2), Fs)
-    messagebox.showinfo("Time delay", "Time delay = " + str(delay) + " seconds")
 
 
-def run_classification():
-    files1 = filedialog.askopenfilenames(title="Select ALL Class 1 (down) files")
-    files2 = filedialog.askopenfilenames(title="Select ALL Class 2 (up) files")
-    test_file = filedialog.askopenfilename(title="Select the test file")
-    if not files1 or not files2 or not test_file:
-        return
-
-    class1 = []
-    for file_name in files1:
-        class1.append(read_signal(file_name))
-    class2 = []
-    for file_name in files2:
-        class2.append(read_signal(file_name))
-
-    test = read_signal(test_file)
-    avg1 = class_average(test, class1)
-    avg2 = class_average(test, class2)
-
-    if avg1 > avg2:
-        answer = "Class 1 (down movement)"
-    else:
-        answer = "Class 2 (up movement)"
-
-    messagebox.showinfo("Result", answer +
-                        "\nClass 1 average = " + str(round(avg1, 4)) +
-                        "\nClass 2 average = " + str(round(avg2, 4)))
 
 
-# Call this function from your framework to add the menu
-def add_correlation_menu(menubar):
-    menu = tk.Menu(menubar, tearoff=0)
-    menu.add_command(label="Direct correlation", command=run_correlation)
-    menu.add_command(label="Time delay", command=run_time_delay)
-    menu.add_command(label="Classify", command=run_classification)
-    menubar.add_cascade(label="Correlation", menu=menu)
 
 
-if __name__ == "__main__":
-    root = tk.Tk()
-    root.title("Correlation")
-    root.geometry("400x200")
-    menubar = tk.Menu(root)
-    add_correlation_menu(menubar)
-    root.config(menu=menubar)
-    root.mainloop()
+
+
+
+
+
+
+
+
+
+
+
+
+# Read the samples of a signal file
+def read_signal_from_lines(lines):
+    pairs = []    # lines like: index value
+    singles = []  # lines with only one number (or a long row of numbers)
+    for line in lines:
+        parts = line.replace(",", " ").split()
+        if len(parts) == 2:
+            pairs.append(float(parts[1]))
+        else:
+            for p in parts:
+                singles.append(float(p))
+    if len(pairs) > 0:
+        return pairs
+    return singles
+
+
+def read_signal(file_name):
+    with open(file_name, "r") as f:
+        return read_signal_from_lines(f)
+
+# ---------- helper for the GUI ----------
+# Runs Compare_Signals on an uploaded expected file and returns the last printed line
+def compare_bytes(expected_bytes, indices, samples):
+    with tempfile.NamedTemporaryFile("wb", suffix=".txt", delete=False) as tmp:
+        tmp.write(expected_bytes)
+    buf = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(buf):
+            Compare_Signals(tmp.name, list(indices), list(samples))
+    except Exception as e:
+        buf.write(f"Compare error: {e}")
+    finally:
+        os.remove(tmp.name)
+    lines = [l for l in buf.getvalue().strip().splitlines() if l.strip()]
+    return lines[-1] if lines else "Compare_Signals: no output"
